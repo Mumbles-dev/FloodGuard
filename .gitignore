@@ -3,3 +3,5 @@ node_modules
 client/.env.local
 client/client.env
 admin/.env
+server/.env
+.agents/skills/supabase-server/SKILL.md

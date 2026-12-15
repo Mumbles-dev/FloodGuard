@@ -6,19 +6,25 @@ import { api } from '../services/api.js';
 import Sidebar from './Sidebar.jsx';
 
 export default function AdminLayout() {
-  const { user, logout } = useAuth();
+  const { session, signOut } = useAuth();
   const navigate = useNavigate();
   const { data: watershed, error } = useAsync(api.getWatershed);
 
-  const handleLogout = () => {
-    logout();
+  const userName =
+    session?.user?.user_metadata?.full_name ||
+    session?.user?.user_metadata?.name ||
+    session?.user?.email ||
+    'Admin';
+
+  const handleLogout = async () => {
+    await signOut();
     navigate('/login', { replace: true });
   };
 
   return (
     <div className="admin app-shell">
       <header className="topbar">
-        <Link to="/" className="brand">
+        <Link to="/dashboard" className="brand">
           <span className="brand-mark">
             <Waves size={22} strokeWidth={1.8} aria-hidden="true" />
           </span>
@@ -31,7 +37,7 @@ export default function AdminLayout() {
           {error ? 'System unreachable' : 'System connected'}
         </span>
         <span className="topbar-divider">|</span>
-        <span className="topbar-user">{user?.name || 'Admin'}</span>
+        <span className="topbar-user">{userName}</span>
         <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
           Sign out
         </button>

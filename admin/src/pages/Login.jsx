@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { CircleCheck, ShieldCheck, TrendingUp, TriangleAlert, Waves, WifiOff } from 'lucide-react';
 import { MapContainer, TileLayer } from 'react-leaflet';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const CITY_CENTER = [14.7, 121.0]; // Caloocan City (approximate)
 
@@ -47,8 +50,35 @@ function MapPreview() {
   );
 }
 
-// UI only. Pass these props in when authentication is connected.
-export default function Login({ onGoogleSignIn, loading = false, error = '' }) {
+export default function Login() {
+  const { authorized, loading, error, signInWithGoogle } = useAuth();
+  const [redirecting, setRedirecting] = useState(false);
+  const [localError, setLocalError] = useState('');
+
+  // Already logged in as the admin: skip the login page
+  if (!loading && authorized) return <Navigate to="/dashboard" replace />;
+
+  async function handleGoogleSignIn() {
+    setLocalError('');
+    setRedirecting(true);
+
+    const { error: signInError } = await signInWithGoogle();
+
+    // On success the browser leaves for Google, so this only runs on failure
+    if (signInError) {
+      setLocalError('Could not start Google sign-in. Please try again.');
+      setRedirecting(false);
+    }
+  }
+
+  const busy = loading || redirecting;
+  const shownError = localError || error;
+  const buttonLabel = redirecting
+    ? 'Redirecting…'
+    : loading
+      ? 'Checking session…'
+      : 'Sign in with Google';
+
   return (
     <div className="login">
       <header className="topbar">
@@ -76,10 +106,16 @@ export default function Login({ onGoogleSignIn, loading = false, error = '' }) {
               <p className="signin-sub">Sign in to manage your flood monitoring network.</p>
             </div>
 
-            {error && <p className="error" role="alert">{error}</p>}
+            {shownError && <p className="error" role="alert">{shownError}</p>}
 
-            <button type="button" className="google" onClick={onGoogleSignIn} disabled={loading} aria-busy={loading}>
-              {loading ? 'Signing in…' : 'Sign in with Google'}
+            <button
+              type="button"
+              className="google"
+              onClick={handleGoogleSignIn}
+              disabled={busy}
+              aria-busy={busy}
+            >
+              {buttonLabel}
             </button>
 
             <div className="notice">

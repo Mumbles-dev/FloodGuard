@@ -1,46 +1,92 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setUnauthorizedHandler, tokenStore } from '../services/api.js';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
+const API = import.meta.env.VITE_API_URL;
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(Boolean(tokenStore.get()));
-
-  const logout = useCallback(() => {
-    tokenStore.clear();
-    setUser(null);
-  }, []);
-
-  // Call this from Login.jsx once the backend returns { token, user }.
-  const setSession = useCallback((token, sessionUser) => {
-    tokenStore.set(token);
-    setUser(sessionUser);
-  }, []);
+  const [session, setSession] = useState(null);
+  const [authorized, setAuthorized] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const authorizedRef = useRef(false);
+  authorizedRef.current = authorized;
 
   useEffect(() => {
-    setUnauthorizedHandler(logout);
-  }, [logout]);
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (!data.session) setLoading(false);
+    });
 
-  // Restore the session on page load.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      if (!s) {
+        setAuthorized(false);
+        setLoading(false);
+      }
+    });
+
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // Ask the backend whether this Google account is the allowed admin
   useEffect(() => {
-    if (!tokenStore.get()) return;
-    api
-      .getMe()
-      .then(setUser)
-      .catch(logout)
-      .finally(() => setLoading(false));
-  }, [logout]);
+    if (!session) return;
+    let cancelled = false;
+    if (!authorizedRef.current) setLoading(true);
 
-  const value = useMemo(
-    () => ({ user, loading, setSession, logout }),
-    [user, loading, setSession, logout],
+    (async () => {
+      try {
+        const res = await fetch(`${API}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (cancelled) return;
+
+        if (res.ok) {
+          setAuthorized(true);
+          setError('');
+        } else {
+          setAuthorized(false);
+          setError(
+            res.status === 403
+              ? 'This Google account is not allowed.'
+              : 'Could not verify your login.'
+          );
+          await supabase.auth.signOut();
+        }
+      } catch {
+        if (!cancelled) {
+          setAuthorized(false);
+          setError('Cannot reach the server.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.access_token]);
+
+  const signInWithGoogle = () =>
+    supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+
+  const signOut = () => supabase.auth.signOut();
+
+  return (
+    <AuthContext.Provider
+      value={{ session, authorized, loading, error, signInWithGoogle, signOut }}
+    >
+      {children}
+    </AuthContext.Provider>
   );
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used inside AuthProvider');
-  return context;
-};
+export const useAuth = () => useContext(AuthContext);

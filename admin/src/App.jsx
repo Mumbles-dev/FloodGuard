@@ -1,27 +1,35 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import SensorConfig from './pages/SensorConfig.jsx';
-import ApiConfig from './pages/ApiConfig.jsx';
-import Logs from './pages/Logs.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
-import AdminLayout from './components/AdminLayout.jsx';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import ProtectedRoute from './components/ProtectedRoute';
+import AdminLayout from './components/AdminLayout';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import SensorConfig from './pages/SensorConfig';
+import ApiConfig from './pages/ApiConfig';
+import Logs from './pages/Logs';
 
 export default function App() {
   return (
     <Routes>
+      {/* Public */}
       <Route path="/login" element={<Login />} />
 
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AdminLayout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/sensors" element={<SensorConfig />} />
-          <Route path="/api-config" element={<ApiConfig />} />
-          <Route path="/logs" element={<Logs />} />
-        </Route>
+      {/* Protected admin shell + pages */}
+      <Route
+        element={
+          <ProtectedRoute>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/sensors" element={<SensorConfig />} />
+        <Route path="/api-config" element={<ApiConfig />} />
+        <Route path="/logs" element={<Logs />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Default & fallback */}
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }

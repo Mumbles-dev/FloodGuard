@@ -1,13 +1,18 @@
+import { supabase } from '../lib/supabase.js';
+
 // All data comes from the Express backend. The UI never holds sample data.
 const BASE_URL = import.meta.env.VITE_API_URL;
 const TOKEN_KEY = 'floodwatch_admin_token';
 
-let onUnauthorized = () => {};
-
+// Kept so older imports don't break. Login now uses the Supabase session.
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
   set: (token) => localStorage.setItem(TOKEN_KEY, token),
   clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+let onUnauthorized = () => {
+  supabase.auth.signOut();
 };
 
 export const setUnauthorizedHandler = (handler) => {
@@ -16,23 +21,41 @@ export const setUnauthorizedHandler = (handler) => {
 
 async function request(path, { method = 'GET', body, params } = {}) {
   const query = params && Object.keys(params).length ? `?${new URLSearchParams(params)}` : '';
-  const token = tokenStore.get();
 
-  const response = await fetch(`${BASE_URL}${path}${query}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
 
-if (response.status === 401 && path !== '/auth/google') {
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}/api${path}${query}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Is the backend running?');
+  }
+
+  if (response.status === 401) {
     onUnauthorized();
     throw new Error('Your session has expired. Sign in again.');
   }
 
-  const data = response.status === 204 ? null : await response.json();
+  if (response.status === 204) return null;
+
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(
+      `The server sent an unexpected reply (${response.status}). Check that this API route exists.`
+    );
+  }
+
   if (!response.ok) throw new Error(data?.message || 'Something went wrong.');
   return data;
 }
@@ -48,7 +71,6 @@ if (response.status === 401 && path !== '/auth/google') {
  * Log:       { id, timestamp, level: 'info'|'warning'|'error', source, message }
  */
 export const api = {
-loginWithGoogle: (credential) => request('/auth/google', { method: 'POST', body: { credential } }),
   getMe: () => request('/auth/me'),
 
   getWatershed: () => request('/admin/watershed'),

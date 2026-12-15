@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { LayoutDashboard, SlidersHorizontal, KeyRound, ScrollText } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/sensors', label: 'Sensor Config', icon: SlidersHorizontal },
   { to: '/api-config', label: 'API Config', icon: KeyRound },
   { to: '/logs', label: 'Logs', icon: ScrollText },

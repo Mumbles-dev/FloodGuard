@@ -1,17 +1,19 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.jsx';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
-// DEV ONLY: set VITE_BYPASS_AUTH=true in .env to skip the login while building the UI.
-// Set it to false (or delete the line) once authentication is connected.
-const BYPASS_AUTH = import.meta.env.VITE_BYPASS_AUTH === 'true';
+export default function ProtectedRoute({ children }) {
+  const { authorized, loading } = useAuth();
 
-export default function ProtectedRoute() {
-  const { user, loading } = useAuth();
-  const location = useLocation();
+  if (loading) {
+    return (
+      <div className="admin app-shell">
+        <main className="main">
+          <div className="state-message">Checking session…</div>
+        </main>
+      </div>
+    );
+  }
+  if (!authorized) return <Navigate to="/login" replace />;
 
-  if (BYPASS_AUTH) return <Outlet />;
-
-  if (loading) return <div className="screen-message">Checking your session…</div>;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
-  return <Outlet />;
+  return children;
 }
